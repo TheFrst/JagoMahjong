@@ -1960,6 +1960,10 @@ async function makeShareImage(p, done){
   return await new Promise((ok2, bad) => cv.toBlob(b => b ? ok2({ blob: b, url: cv.toDataURL("image/jpeg", 0.92) }) : bad(new Error("toBlob")), "image/jpeg", 0.92));
 }
 let SHARE_BUSY = false;
+/* Inside a Claude artifact a page can't download files directly; the viewer's "downloads" capability saves
+   them (after a confirmation). Outside an artifact (own website) a plain download link does the job. */
+let DOWNLOADS = null;
+if (window.claude && typeof window.claude.use === "function") window.claude.use("downloads").then(d => { DOWNLOADS = d; }, () => {});
 async function shareDailyImage(p, done, txt){
   if (SHARE_BUSY) return; SHARE_BUSY = true;
   const box = document.getElementById("shareImg"), btn = document.getElementById("imgBtn");
@@ -1968,6 +1972,11 @@ async function shareDailyImage(p, done, txt){
     const { blob, url } = await makeShareImage(p, done), name = `jagomahjong-${dayNo()}.jpg`;
     box.hidden = false;
     box.innerHTML = `<img alt="JagoMahjong #${dayNo()}" src="${url}"><div class="sharebox"><a class="btn" id="imgSave" download="${name}" href="${url}">${t("img_save")}</a></div><p>${t("img_hint")}</p>`;
+    document.getElementById("imgSave").onclick = async (ev) => {
+      if (!DOWNLOADS) return;                // no artifact viewer: the link downloads by itself
+      ev.preventDefault();
+      try { await DOWNLOADS.save({ filename: name, data: blob }); } catch (e) { /* declined or unavailable: the hint below still explains press-and-hold */ }
+    };
     const file = typeof File === "function" ? new File([blob], name, { type: "image/jpeg" }) : null;
     if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
       try { await navigator.share({ files: [file], text: txt }); } catch (e) { /* closed the share sheet, or not allowed here: the preview stays */ }
