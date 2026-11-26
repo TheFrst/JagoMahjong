@@ -1734,13 +1734,18 @@ function tileEl(i, opts = {}){
 }
 
 /* ===================== saved progress ===================== */
-const LAUNCH = new Date(2026, 10, 7);
-const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
-const yesterdayKey = () => { const y = new Date(); y.setDate(y.getDate() - 1); return dayKey(y); };
-const dayNo = () => Math.max(1, Math.floor((new Date().setHours(0,0,0,0) - LAUNCH.getTime()) / 86400000) + 1);
+/* One calendar for every player: the puzzle day changes at midnight WIB (UTC+7), wherever the device is,
+   so everyone really gets the same daily puzzle and the "fastest today" board compares the same hand. */
+const DAY_TZ_MS = 7 * 3600000;
+const LAUNCH_UTC = Date.UTC(2026, 10, 7);
+const dayKey = (d = new Date()) => { const w = new Date(d.getTime() + DAY_TZ_MS); return `${w.getUTCFullYear()}-${String(w.getUTCMonth()+1).padStart(2,"0")}-${String(w.getUTCDate()).padStart(2,"0")}`; };
+const yesterdayKey = () => dayKey(new Date(Date.now() - 86400000));
+const dayNo = () => Math.max(1, Math.round((Date.parse(dayKey() + "T00:00:00Z") - LAUNCH_UTC) / 86400000) + 1);
 const VARIANTS = ["hk","mcr","riichi","american"];
 let ST = { rating: 1000, streak: 0, best: 0, solved: 0, correct: 0, lastDailyDay: null, daily: {}, practiceDay: null, practiceCount: 0, variant: "hk", lang: null };
 try { Object.assign(ST, JSON.parse(localStorage.getItem("jm_state") || "{}")); } catch (e) {}
+delete ST.pro;   // Pro is only ever read from the server (see isPro); an old or hand-edited local flag is ignored
+{ const cut = dayKey(new Date(Date.now() - 60 * 86400000)); for (const k of Object.keys(ST.daily || {})) if (k < cut) delete ST.daily[k]; }
 LANG = ST.lang || ((navigator.language || "").toLowerCase().startsWith("zh") ? "zh" : (navigator.language || "").toLowerCase().startsWith("en") ? "en" : "id");
 function save(){ try { localStorage.setItem("jm_state", JSON.stringify(ST)); } catch (e) {} }
 const TIER_MIN = [1600,1450,1300,1150,1000,0];
@@ -1822,7 +1827,8 @@ function renderResult(resultId, p, pick, extraHTML, delta){
 }
 
 let DAILY = null, dailyStart = 0;
-function getDaily(){ const k = dayKey(); if (!DAILY || DAILY.key !== k) DAILY = { key: k, ...generatePuzzle("jago-daily-" + k) }; return DAILY; }
+function puzzleFrom(seed){ for (let i = 0; i < 50; i++) { const p = generatePuzzle(i ? seed + "#" + i : seed); if (p) return p; } throw new Error("no puzzle for " + seed); }
+function getDaily(){ const k = dayKey(); if (!DAILY || DAILY.key !== k) DAILY = { key: k, ...puzzleFrom("jago-daily-" + k) }; return DAILY; }
 function renderDaily(){
   const p = getDaily(), done = ST.daily[p.key];
   document.getElementById("dailyEyebrow").textContent = t("daily_eyebrow", { n: dayNo(), d: p.difficulty });
@@ -1833,11 +1839,11 @@ function renderDaily(){
       ST.best = Math.max(ST.best, ST.streak); ST.lastDailyDay = p.key;
       ST.solved++; if (ok) ST.correct++;
       const delta = updateRating(p.difficulty, ok);
-      ST.daily[p.key] = { pick, correct: ok, ms, delta };
+      ST.daily[p.key] = { pick, correct: ok, ms, delta, st: ST.streak, r: ST.rating };
       save(); refreshNav(); renderDaily(); publishMyScore();
     } });
   if (done) {
-    const txt = t("share", { n: dayNo(), mark: done.correct ? "✅" : "❌", s: (done.ms / 1000).toFixed(1), st: ST.streak, r: ST.rating });
+    const txt = t("share", { n: dayNo(), mark: done.correct ? "✅" : "❌", s: (done.ms / 1000).toFixed(1), st: done.st != null ? done.st : ST.streak, r: done.r != null ? done.r : ST.rating });
     renderResult("dailyResult", p, done.pick, `<div class="sharebox"><button class="btn primary" id="shareBtn">${t("share_btn")}</button><a class="btn" href="#latihan">${t("more_practice")}</a><span class="muted" id="shareMsg">${t("new_tomorrow")}</span></div><div class="sharetext" id="shareText" hidden></div>`, done.delta);
     document.getElementById("shareBtn").onclick = async () => {
       try { await navigator.clipboard.writeText(txt); document.getElementById("shareMsg").textContent = t("copied"); }
@@ -1855,7 +1861,7 @@ function renderDaily(){
 const FREE_PRACTICE = 5;
 let PRACTICE = null;
 function practiceLeft(){ if (ST.practiceDay !== dayKey()) { ST.practiceDay = dayKey(); ST.practiceCount = 0; save(); } return isPro() ? 99 : Math.max(0, FREE_PRACTICE - ST.practiceCount); }
-function newPractice(){ PRACTICE = generatePuzzle("jago-practice-" + Date.now() + "-" + Math.random()); }
+function newPractice(){ PRACTICE = puzzleFrom("jago-practice-" + Date.now() + "-" + Math.random()); }
 function renderPractice(){
   const left = practiceLeft();
   document.getElementById("practiceLeft").textContent = t("prac_left", { n: left });
@@ -1954,7 +1960,7 @@ async function initAuth(){
     SB.auth.onAuthStateChange((event, session) => {
       SESSION = session;
       if (event === "PASSWORD_RECOVERY") { RECOVERY = true; openAuth("newpw"); }
-      if (session) setTimeout(syncOnLogin, 0); else { PROFILE_NAME = ""; renderAcctBtn(); }
+      if (session) setTimeout(syncOnLogin, 0); else { PROFILE_NAME = ""; renderAcctBtn(); loadEntitlement(); }
       if (location.hash === "#pengaturan") renderSettings();
     });
     const { data } = await SB.auth.getSession(); SESSION = data.session;
@@ -1978,6 +1984,7 @@ async function syncOnLogin(){
       }
     }
   } catch (e) {}
+  await loadEntitlement();
   renderAcctBtn(); await publishMyScore(); route(true);
   if (window.afterLogin) setTimeout(window.afterLogin, 300);
 }
@@ -2084,8 +2091,22 @@ function boardTable(rows, mode, limit){
   wrap.append(note);
   return wrap;
 }
+/* A row has to be reachable by actually playing, or it is left off the board. Each answer moves the puzzle
+   rating by under 28, each won game adds at most 15, a streak can't be longer than the game has existed,
+   and nobody reads 14 tiles in under a second. The Supabase trigger enforces the same rules on write. */
+function plausible(r){
+  const num = x => typeof x === "number" && isFinite(x);
+  if (!num(r.rating) || r.rating < 400 || r.rating > 3000) return false;
+  const solved = num(r.solved) ? r.solved : 0;
+  if (Math.abs(r.rating - 1000) > 28 * solved) return false;
+  if (r.streak != null && (!num(r.streak) || r.streak < 0 || r.streak > dayNo() + 1 || r.streak > Math.max(solved, 1))) return false;
+  if (r.todayMs != null && (!num(r.todayMs) || r.todayMs < 1000)) return false;
+  const games = num(r.games) ? r.games : 0;
+  if (r.gameRating != null && (!num(r.gameRating) || r.gameRating < 100 || r.gameRating > 100 + 15 * games)) return false;
+  return true;
+}
 function boardRows(mode){
-  const me = myRow(); let rows = BOARD.filter(r => r.id !== me.id);
+  const me = myRow(); let rows = BOARD.filter(r => r.id !== me.id && plausible(r));
   if (!SB || SESSION) rows.push(me);
   if (mode === "rating") rows.sort((a, b) => b.rating - a.rating);
   else if (mode === "game") rows = rows.filter(r => (r.games || 0) > 0).sort((a, b) => (b.gameRating || 100) - (a.gameRating || 100));
@@ -2105,7 +2126,7 @@ let sbLoading = false, NO_GAME_COLS = false;
 async function loadSbBoard(){
   if (!SB || sbLoading) return; sbLoading = true;
   try {
-    const cols = "id,name,rating,streak,today,today_correct,today_ms" + (NO_GAME_COLS ? "" : ",game_rating,games");
+    const cols = "id,name,rating,streak,solved,today,today_correct,today_ms" + (NO_GAME_COLS ? "" : ",game_rating,games");
     let gameQ = NO_GAME_COLS ? Promise.resolve({ data: [] }) : SB.from("players").select(cols).gt("games", 0).order("game_rating", { ascending: false }).limit(100);
     const [top, fast, gm] = await Promise.all([gameQ.then(x => x),
       SB.from("players").select(cols).order("rating", { ascending: false }).limit(100),
@@ -2113,7 +2134,7 @@ async function loadSbBoard(){
     if (top.error && /column/i.test(top.error.message || "") && !NO_GAME_COLS) { NO_GAME_COLS = true; sbLoading = false; return loadSbBoard(); }
     if (top.error) throw top.error;
     const map = new Map();
-    for (const r of [...(top.data || []), ...(fast.data || []), ...((gm && gm.data) || [])]) map.set(r.id, { id: r.id, name: r.name, rating: r.rating, streak: r.streak, today: r.today, todayCorrect: r.today_correct, todayMs: r.today_ms, gameRating: r.game_rating, games: r.games });
+    for (const r of [...(top.data || []), ...(fast.data || []), ...((gm && gm.data) || [])]) map.set(r.id, { id: r.id, name: r.name, rating: r.rating, streak: r.streak, solved: r.solved, today: r.today, todayCorrect: r.today_correct, todayMs: r.today_ms, gameRating: r.game_rating, games: r.games });
     BOARD = [...map.values()]; BOARD_STATE = "live";
   } catch (e) { BOARD_STATE = "slow"; }
   sbLoading = false; renderBoards();
@@ -2130,6 +2151,7 @@ async function publishMyScore(){
       if (!NO_GAME_COLS) { row.game_rating = ST.gameRating || 100; row.games = ST.games || 0; }
       let res = await SB.from("players").upsert(row);
       if (res.error && /column/i.test(res.error.message || "") && !NO_GAME_COLS) { NO_GAME_COLS = true; delete row.game_rating; delete row.games; res = await SB.from("players").upsert(row); }
+      if (res.error) console.warn("JagoMahjong: score not saved:", res.error.message);
       await loadSbBoard();
     } else if (DB && MY_ID && CAN_WRITE) {
       await DB.doc("players/" + MY_ID).set({ gameRating: r.gameRating, games: r.games, rating: r.rating, streak: r.streak, solved: r.solved, today: r.today, todayCorrect: r.todayCorrect, todayMs: r.todayMs, updated: Date.now() });
@@ -2159,7 +2181,20 @@ async function connectArtifactBoard(){
 }
 
 /* ===================== ads (free players only) ===================== */
-const isPro = () => ST.pro === true;   // set by the payment system once QRIS is live
+/* Pro comes only from the server: the "entitlements" table (see supabase/schema.sql). Players can read their
+   own row but can never write it; only the payment webhook (service role) can. Nothing on this device counts. */
+let PRO_UNTIL = 0;
+const isPro = () => PRO_UNTIL > Date.now();
+async function loadEntitlement(){
+  const was = isPro(); PRO_UNTIL = 0;
+  if (SB && SESSION) {
+    try {
+      const { data, error } = await SB.from("entitlements").select("pro_until").eq("user_id", SESSION.user.id).maybeSingle();
+      if (!error && data && data.pro_until) PRO_UNTIL = Date.parse(data.pro_until) || 0;
+    } catch (e) {}
+  }
+  if (was !== isPro()) { document.querySelectorAll(".adslot").forEach(el => { delete el.dataset.filled; }); renderAds(); if (location.hash === "#latihan") renderPractice(); }
+}
 let adsScript = false;
 function renderAds(){
   document.querySelectorAll(".adslot").forEach(el => {
@@ -2203,7 +2238,7 @@ function renderSettings(){
   rb.onclick = () => {
     if (!resetArmed) { resetArmed = true; renderSettings(); setTimeout(() => { resetArmed = false; if (location.hash === "#pengaturan") renderSettings(); }, 4000); return; }
     resetArmed = false;
-    Object.assign(ST, { rating: 1000, streak: 0, best: 0, solved: 0, correct: 0, lastDailyDay: null, daily: {}, practiceCount: 0 });
+    Object.assign(ST, { rating: 1000, streak: 0, best: 0, solved: 0, correct: 0, lastDailyDay: null, daily: {}, practiceCount: 0, gameRating: 100, games: 0, gameWins: 0 });
     save(); refreshNav(); publishMyScore(); rb.textContent = t("reset_done");
   };
 }
