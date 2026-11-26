@@ -52,7 +52,7 @@ Status: **FIXED**, **PARTLY FIXED**, **BY DESIGN** or open.
 7. **FIXED. Share text used `ST.streak` and the current `ST.rating`**, not the values saved when the daily was answered. Re-sharing after doing practice puzzles shows a different rating.
 8. **FIXED. `generatePuzzle` could return `null`** after 300 failed attempts. `getDaily` and `renderPractice` don't check for that and would crash. Rare, but there is no fallback.
 9. **Quick-match host election depends on presence timing.** If presence lags, two clients can both decide they are first and create separate rooms. There is an 8 s auto-start fallback, but players can be split up.
-10. **Artifact-mode leaderboard** reads only the top 300 players by rating, so the "fastest today" tab can miss fast solvers ranked below 300.
+10. **FIXED. Artifact-mode leaderboard** read only the top 300 players by rating, so the "fastest today" tab could miss fast solvers ranked below 300.
 11. **The variant setting doesn't change puzzles or play.** Puzzles use generic shanten and the game engine is HK only. "American" in particular uses a card system, jokers and no shanten, so American players get puzzles that don't match their game. The setting only changes tips and the default rules tab.
 
 **Product gaps**
@@ -86,6 +86,11 @@ Status: **FIXED**, **PARTLY FIXED**, **BY DESIGN** or open.
 2. Run `supabase/schema.sql` in its SQL Editor.
 3. Paste the Project URL and anon key into `SUPABASE_URL` and `SUPABASE_ANON_KEY` at the top of the script.
 4. When payments are built, have the payment webhook write to `entitlements` with the service-role key. Never put that key in the page.
+
+**Bug #10: "fastest today" in artifact mode (fixed later the same day)**
+- The page now keeps two database subscriptions and merges them: the top 300 by rating (for the rating and game tabs), and today's 300 fastest correct solves (`today == today's WIB day`, `todayCorrect == true`, `todayMs >= 1000`, ordered by `todayMs`). The second one switches to the new day within a minute of WIB midnight.
+- The `todayMs >= 1000` filter means faked sub-second times can't fill the window and push real solvers out.
+- Checked in the built-in browser with a mocked artifact database of 402 players: a solver ranked about 350th by rating with a 3.5 s time shows as #1 on "fastest today", a faked 0.2 s time is not shown, the other tabs are unchanged, and there were no console errors.
 
 ## Suggested next updates and features
 

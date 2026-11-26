@@ -2297,13 +2297,32 @@ async function connectArtifactBoard(){
     if (USER) { MY_ID = await USER.id(); try { if (await USER.can("data.write") === false) CAN_WRITE = false; } catch (e) {} }
     if (!DB) { BOARD_STATE = "off"; renderBoards(); return; }
     const timer = setTimeout(() => { if (BOARD_STATE === "loading") { BOARD_STATE = "slow"; renderBoards(); } }, 10000);
-    DB.collection("players").orderBy("rating", "desc").limit(300).onSnapshot(async (snap) => {
-      BOARD = snap.docs.filter(d => d.exists).map(d => ({ id: d.id, ...d.data() }));
-      if (!snap.metadata.fromCache) { clearTimeout(timer); BOARD_STATE = "live"; }
+    /* Two windows, merged: the top 300 by rating (rating and game tabs), and today's 300 fastest correct
+       solves (fastest-today tab), so a quick solver with a low rating still shows up there. */
+    let top = [], fast = [], fastDay = null, unFast = null;
+    const toRows = snap => snap.docs.filter(d => d.exists).map(d => ({ id: d.id, ...d.data() }));
+    const merge = async () => {
+      const map = new Map(); for (const r of [...top, ...fast]) map.set(r.id, r);
+      BOARD = [...map.values()];
       const need = BOARD.map(r => r.id).filter(id => id !== MY_ID && !(id in NAMES));
       if (USER && need.length) { try { const ps = await USER.profiles(need); for (const id of need) NAMES[id] = (ps && ps[id] && ps[id].name) || ""; } catch (e) {} }
       renderBoards();
-    }, () => { clearTimeout(timer); BOARD_STATE = "off"; renderBoards(); });
+    };
+    const fail = () => { clearTimeout(timer); BOARD_STATE = "off"; renderBoards(); };
+    DB.collection("players").orderBy("rating", "desc").limit(300).onSnapshot(snap => {
+      top = toRows(snap);
+      if (!snap.metadata.fromCache) { clearTimeout(timer); BOARD_STATE = "live"; }
+      merge();
+    }, fail);
+    const watchFast = () => {
+      if (fastDay === dayKey()) return;
+      if (unFast) unFast();
+      fastDay = dayKey(); fast = [];
+      unFast = DB.collection("players").where("today", "==", fastDay).where("todayCorrect", "==", true)
+        .where("todayMs", ">=", 1000).orderBy("todayMs", "asc").limit(300)
+        .onSnapshot(snap => { fast = toRows(snap); merge(); }, () => { fast = []; merge(); });
+    };
+    watchFast(); setInterval(watchFast, 60000);   // a new puzzle day (WIB midnight) gets a new window
     if (ST.solved) publishMyScore();
   } catch (e) { BOARD_STATE = "off"; renderBoards(); }
 }
