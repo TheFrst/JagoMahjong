@@ -97,8 +97,21 @@ Roughly in order of value:
 4. **Practice limit on the server** for logged-in players, so clearing site data doesn't give more free puzzles.
 5. **Variant-specific puzzles.** Riichi puzzles could add dora or furiten, and American players need a different puzzle type or should be told that puzzles follow HK/MCR-style efficiency.
 6. **Daily puzzle archive** (play past days without affecting rating or streak) and **streak freeze** (Pro perk). Both are good for retention.
-7. **Share image** for the daily: a felt-and-tile card made with canvas, for Instagram and TikTok. Ties in with the JagoMahjong puzzle videos.
+7. **DONE (2026-11-26). Share image** for the daily. See below.
 8. **Hint button** in practice: show the tile counts of the waits (ukeire) before answering.
 9. **Online robustness:** a host-migration or reconnect window when the host drops, and a fix for the quick-match election race (#9).
 10. **Split the file** into `engine.js`, `game.js`, `i18n.js` and `app.js`, and add unit tests for shanten, scoring and the guard rules. It's needed before the code grows further.
 11. **PWA** (manifest and service worker) so it installs on phones and works offline against bots.
+
+## Share image (added 2026-11-26)
+
+- After answering the daily puzzle, **Share image** makes a 1080×1920 JPEG (about 530 KB) in the same felt-and-tile look as the puzzle videos.
+- The card shows:
+  - the puzzle number and "Which tile would you discard?"
+  - today's 14 tiles. The answer is **not** shown, so friends can still try the puzzle.
+  - solved or missed, plus time, streak and rating from when the player answered
+  - "Follow @jago_mahjong". There's no web address, because TikTok removed a video that showed one.
+- It is translated into Indonesian, English and Chinese.
+- On phones it opens the share sheet (`navigator.share` with the file). Everywhere else, a preview appears with a **Save image** link and a tip to press and hold or right-click to save. That fallback matters inside the Claude artifact, where sharing and downloads may be blocked.
+- Code: `makeShareImage` / `shareDailyImage`, next to `renderDaily`. Everything is drawn on a canvas; tile faces use the site's own `face()` SVGs.
+- Checked in the built-in browser: an English solved card, a Chinese missed card, an Indonesian card with long numbers, and the button flow on the daily page. Not checked: the real share sheet on a phone, and inside the Claude artifact.

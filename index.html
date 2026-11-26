@@ -135,6 +135,9 @@ button.chip:hover{border-color:var(--jade)}
 .row .stat{text-align:right;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap;font-family:var(--display)}
 .row .stat small{display:block;font-weight:500;color:var(--muted);font-family:var(--body)}
 .sharebox{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.shareimg{margin-top:14px;display:grid;gap:10px;justify-items:start}
+.shareimg img{width:min(300px,100%);height:auto;border-radius:14px;box-shadow:0 10px 28px rgba(0,0,0,.25)}
+.shareimg p{font-size:14px;color:var(--muted);max-width:52ch}
 .sharetext{font-size:14px;background:var(--sunk);border-radius:10px;padding:10px 12px;white-space:pre-wrap}
 .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
 .stat-tile{padding:14px 0;border-top:2px solid var(--line)}
@@ -1844,11 +1847,12 @@ function renderDaily(){
     } });
   if (done) {
     const txt = t("share", { n: dayNo(), mark: done.correct ? "✅" : "❌", s: (done.ms / 1000).toFixed(1), st: done.st != null ? done.st : ST.streak, r: done.r != null ? done.r : ST.rating });
-    renderResult("dailyResult", p, done.pick, `<div class="sharebox"><button class="btn primary" id="shareBtn">${t("share_btn")}</button><a class="btn" href="#latihan">${t("more_practice")}</a><span class="muted" id="shareMsg">${t("new_tomorrow")}</span></div><div class="sharetext" id="shareText" hidden></div>`, done.delta);
+    renderResult("dailyResult", p, done.pick, `<div class="sharebox"><button class="btn primary" id="imgBtn">${t("img_btn")}</button><button class="btn" id="shareBtn">${t("share_btn")}</button><a class="btn" href="#latihan">${t("more_practice")}</a><span class="muted" id="shareMsg">${t("new_tomorrow")}</span></div><div class="sharetext" id="shareText" hidden></div><div class="shareimg" id="shareImg" hidden></div>`, done.delta);
     document.getElementById("shareBtn").onclick = async () => {
       try { await navigator.clipboard.writeText(txt); document.getElementById("shareMsg").textContent = t("copied"); }
       catch (e) { const el = document.getElementById("shareText"); el.hidden = false; el.textContent = txt; document.getElementById("shareMsg").textContent = t("copy_below"); }
     };
+    document.getElementById("imgBtn").onclick = () => shareDailyImage(p, done, txt);
   } else { document.getElementById("dailyResult").innerHTML = ""; dailyStart = Date.now(); }
   const acc = ST.solved ? Math.round(ST.correct / ST.solved * 100) : 0;
   document.getElementById("myStats").innerHTML =
@@ -1856,6 +1860,121 @@ function renderDaily(){
      <div class="stat-tile"><b>${liveStreak()}</b><span>${t("st_streak")}</span></div>
      <div class="stat-tile"><b>${ST.best}</b><span>${t("st_best")}</span></div>
      <div class="stat-tile"><b>${acc}%</b><span>${t("st_acc", { n: ST.solved })}</span></div>`;
+}
+
+/* ===================== share image (daily result) =====================
+   A 1080x1920 story card in the brand's table look: felt, bone tiles on rosewood racks, brass, cinnabar.
+   It shows today's hand but never the answer, so friends who see it can still solve the puzzle. */
+Object.assign(STR.id, { img_btn:"Bagikan gambar", img_save:"Simpan gambar", img_hint:"Jawabannya tidak ditampilkan, jadi temanmu tetap bisa mencoba. Kalau tombol tidak jalan, tahan atau klik kanan gambar untuk menyimpan, lalu unggah ke IG story atau TikTok.",
+  img_day:"PUZZLE HARIAN #{n}", img_q1:"Tile mana yang kamu", img_q2:"BUANG?", img_ok:"BENAR", img_no:"BELUM TEPAT",
+  img_time:"WAKTU", img_streak:"STREAK", img_rating:"RATING", img_cta:"Coba puzzle hari ini, gratis", img_follow:"Ikuti @jago_mahjong", img_fail:"Gambar gagal dibuat. Coba lagi." });
+Object.assign(STR.en, { img_btn:"Share image", img_save:"Save image", img_hint:"The answer isn't shown, so your friends can still try it. If the button doesn't work, press and hold (or right-click) the image to save it, then post it to your IG story or TikTok.",
+  img_day:"DAILY PUZZLE #{n}", img_q1:"Which tile would you", img_q2:"DISCARD?", img_ok:"SOLVED", img_no:"MISSED",
+  img_time:"TIME", img_streak:"STREAK", img_rating:"RATING", img_cta:"Try today's puzzle, free", img_follow:"Follow @jago_mahjong", img_fail:"Couldn't make the image. Try again." });
+Object.assign(STR.zh, { img_btn:"分享图片", img_save:"保存图片", img_hint:"图片不显示答案，朋友也能来挑战。如果按钮没反应，长按或右键图片保存，再发到 IG 快拍或 TikTok。",
+  img_day:"每日题目 #{n}", img_q1:"你会打出", img_q2:"哪张牌？", img_ok:"答对了", img_no:"没答对",
+  img_time:"用时", img_streak:"连胜", img_rating:"等级分", img_cta:"免费挑战今日题目", img_follow:"关注 @jago_mahjong", img_fail:"图片生成失败，请再试一次。" });
+
+const loadImg = (src) => new Promise((ok, bad) => { const im = new Image(); im.onload = () => ok(im); im.onerror = bad; im.src = src; });
+const faceImg = (inner) => loadImg("data:image/svg+xml;charset=utf-8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 80" width="240" height="320">${inner}</svg>`));
+function rrect(ctx, x, y, w, h, r){ ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+/* a standing tile: soft shadow, jade back, bone edge, bone face with a light sheen, then the face art */
+function drawTile(ctx, x, y, w, h, img, depth = 1){
+  const r = w * 0.12;
+  ctx.save(); ctx.shadowColor = "rgba(0,0,0,.45)"; ctx.shadowBlur = 30 * depth; ctx.shadowOffsetY = 22 * depth;
+  rrect(ctx, x, y + 15 * depth, w, h, r); ctx.fillStyle = "#0b5444"; ctx.fill(); ctx.restore();
+  rrect(ctx, x, y + 11 * depth, w, h, r); ctx.fillStyle = "#127a61"; ctx.fill();
+  rrect(ctx, x, y + 3 * depth, w, h, r); ctx.fillStyle = "#d9ceb3"; ctx.fill();
+  const g = ctx.createLinearGradient(x, y, x + w * 0.6, y + h); g.addColorStop(0, "#fffdf6"); g.addColorStop(0.48, "#f6f1e2"); g.addColorStop(1, "#e7ddc6");
+  rrect(ctx, x, y, w, h, r); ctx.fillStyle = g; ctx.fill();
+  const sh = ctx.createLinearGradient(x, y, x + w, y + h * 0.7); sh.addColorStop(0, "rgba(255,255,255,.55)"); sh.addColorStop(0.38, "rgba(255,255,255,0)"); sh.addColorStop(1, "rgba(80,60,30,.08)");
+  ctx.fillStyle = sh; ctx.fill();
+  ctx.lineWidth = 1.5; ctx.strokeStyle = "rgba(255,255,255,.75)"; ctx.stroke();
+  if (img) ctx.drawImage(img, x + w * 0.03, y + h * 0.04, w * 0.94, h * 0.93);
+}
+function spaced(ctx, text, x, y, sp){ // centered text with letter spacing
+  const chars = [...text], widths = chars.map(c => ctx.measureText(c).width), total = widths.reduce((a, b) => a + b, 0) + sp * (chars.length - 1);
+  let cx = x - total / 2; ctx.textAlign = "left"; chars.forEach((c, i) => { ctx.fillText(c, cx, y); cx += widths[i] + sp; }); ctx.textAlign = "center";
+}
+async function makeShareImage(p, done){
+  const W = 1080, H = 1920, cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+  const ctx = cv.getContext("2d");
+  const DISP = 'Archivo, "Arial Narrow", system-ui, sans-serif', BODY = '"Hanken Grotesk", "Segoe UI", system-ui, sans-serif';
+  try { await Promise.all(["900 100px Archivo", "800 40px Archivo", "700 40px \"Hanken Grotesk\"", "600 40px \"Hanken Grotesk\""].map(f => document.fonts.load(f))); } catch (e) {}
+  const [faces, brandFace] = await Promise.all([Promise.all(p.tiles.map(i => faceImg(face(i)))),
+    faceImg('<text x="30" y="57" text-anchor="middle" font-family="Noto Serif SC,Songti SC,SimSun,serif" font-weight="700" font-size="48" fill="#c8312a">中</text>')]);
+
+  // felt, a little grain, vignette
+  const felt = ctx.createRadialGradient(540, 690, 0, 540, 690, 1350); felt.addColorStop(0, "#178066"); felt.addColorStop(0.42, "#0f6150"); felt.addColorStop(1, "#083a2f");
+  ctx.fillStyle = felt; ctx.fillRect(0, 0, W, H);
+  const nz = document.createElement("canvas"); nz.width = nz.height = 192; const nctx = nz.getContext("2d"), id = nctx.createImageData(192, 192);
+  const rnd = rngFrom("grain"); for (let i = 0; i < id.data.length; i += 4) { const v = rnd() * 255; id.data[i] = id.data[i + 1] = id.data[i + 2] = v; id.data[i + 3] = 18; }
+  nctx.putImageData(id, 0, 0); ctx.fillStyle = ctx.createPattern(nz, "repeat"); ctx.fillRect(0, 0, W, H);
+  const vg = ctx.createRadialGradient(540, 845, 500, 540, 845, 1250); vg.addColorStop(0, "rgba(0,0,0,0)"); vg.addColorStop(1, "rgba(0,0,0,.5)");
+  ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+
+  ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+  // brand
+  ctx.font = `800 40px ${DISP}`; const bw = ctx.measureText("JagoMahjong").width, bx = 540 - (bw + 56) / 2;
+  drawTile(ctx, bx, 196, 40, 54, brandFace, 0.25);
+  ctx.fillStyle = "#eaf5f0"; ctx.textAlign = "left"; ctx.fillText("JagoMahjong", bx + 56, 238); ctx.textAlign = "center";
+  ctx.font = `700 28px ${BODY}`; ctx.fillStyle = "#b9ddd0"; spaced(ctx, t("img_day", { n: dayNo() }), 540, 330, 8);
+  // the question
+  ctx.font = `700 62px ${BODY}`; ctx.fillStyle = "#eaf5f0"; ctx.fillText(t("img_q1"), 540, 440);
+  const q2 = t("img_q2"); let size = 168; ctx.font = `900 ${size}px ${DISP}`;
+  while (ctx.measureText(q2).width > 900 && size > 90) { size -= 6; ctx.font = `900 ${size}px ${DISP}`; }
+  ctx.fillStyle = "rgba(0,0,0,.22)"; ctx.fillText(q2, 540, 608); ctx.fillStyle = "#d8ae4f"; ctx.fillText(q2, 540, 600);
+
+  // the hand: two rows of seven on rosewood racks (no answer marked)
+  const TW = 104, TH = 139, GAP = 12, X0 = (W - (7 * TW + 6 * GAP)) / 2, ROWS = [690, 900];
+  ROWS.forEach(y => {
+    const rx = X0 - 22, rw = 7 * TW + 6 * GAP + 44, ry = y + TH + 6;
+    ctx.save(); ctx.shadowColor = "rgba(0,0,0,.5)"; ctx.shadowBlur = 26; ctx.shadowOffsetY = 14;
+    const wg = ctx.createLinearGradient(0, ry, 0, ry + 30); wg.addColorStop(0, "#8a4a31"); wg.addColorStop(0.45, "#5a2e1f"); wg.addColorStop(1, "#3a1b11");
+    rrect(ctx, rx, ry, rw, 30, 10); ctx.fillStyle = wg; ctx.fill(); ctx.restore();
+  });
+  p.tiles.forEach((tile, k) => drawTile(ctx, X0 + (k % 7) * (TW + GAP), ROWS[Math.floor(k / 7)], TW, TH, faces[k]));
+
+  // result pill
+  const ok = !!done.correct, label = ok ? t("img_ok") : t("img_no");
+  ctx.font = `800 48px ${BODY}`; const pw = ctx.measureText(label).width + 100, ph = 100, py = 1150;
+  ctx.save(); ctx.shadowColor = "rgba(0,0,0,.35)"; ctx.shadowBlur = 24; ctx.shadowOffsetY = 10;
+  rrect(ctx, 540 - pw / 2, py, pw, ph, ph / 2); ctx.fillStyle = ok ? "#3fcf9c" : "#c8372d"; ctx.fill(); ctx.restore();
+  ctx.fillStyle = ok ? "#05140f" : "#ffffff"; ctx.fillText(label, 540, py + 67);
+
+  // stats: time, streak, rating (as they were when the daily was answered)
+  const stats = [[t("secs", { s: (done.ms / 1000).toFixed(1) }), t("img_time")], [String(done.st != null ? done.st : ST.streak), t("img_streak")], [String(done.r != null ? done.r : ST.rating), t("img_rating")]];
+  stats.forEach(([v, l], i) => {
+    const cx = 220 + i * 320;
+    let vs = 84; ctx.font = `900 ${vs}px ${DISP}`; while (ctx.measureText(v).width > 290 && vs > 40) { vs -= 4; ctx.font = `900 ${vs}px ${DISP}`; }
+    ctx.fillStyle = "#ffffff"; ctx.fillText(v, cx, 1390);
+    ctx.font = `700 26px ${BODY}`; ctx.fillStyle = "#b9ddd0"; spaced(ctx, l, cx, 1440, 6);
+  });
+  ctx.fillStyle = "rgba(255,255,255,.16)"; ctx.fillRect(380, 1320, 2, 130); ctx.fillRect(700, 1320, 2, 130);
+
+  // call to action (no web address: TikTok removes videos that show one; the link lives in the IG bio)
+  ctx.font = `600 44px ${BODY}`; ctx.fillStyle = "#cfe6dd"; ctx.fillText(t("img_cta"), 540, 1560);
+  ctx.font = `700 40px ${BODY}`; ctx.fillStyle = "#d8ae4f"; ctx.fillText(t("img_follow"), 540, 1625);
+
+  // JPEG: the felt grain makes a PNG about 4 MB; Instagram and TikTok recompress anyway
+  return await new Promise((ok2, bad) => cv.toBlob(b => b ? ok2({ blob: b, url: cv.toDataURL("image/jpeg", 0.92) }) : bad(new Error("toBlob")), "image/jpeg", 0.92));
+}
+let SHARE_BUSY = false;
+async function shareDailyImage(p, done, txt){
+  if (SHARE_BUSY) return; SHARE_BUSY = true;
+  const box = document.getElementById("shareImg"), btn = document.getElementById("imgBtn");
+  if (btn) btn.disabled = true;
+  try {
+    const { blob, url } = await makeShareImage(p, done), name = `jagomahjong-${dayNo()}.jpg`;
+    box.hidden = false;
+    box.innerHTML = `<img alt="JagoMahjong #${dayNo()}" src="${url}"><div class="sharebox"><a class="btn" id="imgSave" download="${name}" href="${url}">${t("img_save")}</a></div><p>${t("img_hint")}</p>`;
+    const file = typeof File === "function" ? new File([blob], name, { type: "image/jpeg" }) : null;
+    if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], text: txt }); } catch (e) { /* closed the share sheet, or not allowed here: the preview stays */ }
+    }
+  } catch (e) { box.hidden = false; box.innerHTML = `<p>${t("img_fail")}</p>`; console.warn("JagoMahjong share image:", e); }
+  if (btn) btn.disabled = false;
+  SHARE_BUSY = false;
 }
 
 const FREE_PRACTICE = 5;
