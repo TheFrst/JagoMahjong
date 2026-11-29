@@ -1,0 +1,5 @@
+NOTES.md
+.claude/
+.env
+*.bak
+backup/
