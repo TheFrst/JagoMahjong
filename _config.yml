@@ -1,3 +1,5 @@
 exclude:
   - NOTES.md
   - supabase
+  - art
+  - plans

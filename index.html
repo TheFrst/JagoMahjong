@@ -105,7 +105,7 @@ header.top{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--b
 .hand.mini .tile{width:34px}
 
 /* tiles */
-.tile{position:relative;width:52px;aspect-ratio:3/4;border:none;padding:0;background:linear-gradient(180deg,#fffdf7 0%,var(--tile) 55%,#ece4cf 100%);border-radius:7px;
+.tile{position:relative;width:52px;aspect-ratio:3/4;border:none;padding:0;background:url(tiles/face.webp) center/100% 100% no-repeat,var(--tile);border-radius:7px;
   box-shadow:inset 0 -2px 0 rgba(0,0,0,.05),0 1px 0 var(--tile-edge),0 6px 0 var(--tile-side),0 9px 14px rgba(0,0,0,.3);transition:transform .12s ease}
 span.tile{display:inline-block;vertical-align:middle}
 .tile svg{width:100%;height:100%;display:block}
@@ -250,7 +250,7 @@ dialog.modal::backdrop{background:rgba(5,20,16,.55)}
 .gear svg{width:18px;height:18px}
 .btn.danger{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 40%,var(--line))}
 @media (max-width:860px){ .acct{max-width:90px} .langsel{display:none} }
-.tile.back{background:linear-gradient(180deg,#1f9476,#0f6b57);box-shadow:inset 0 0 0 2px rgba(255,255,255,.12),0 1px 0 #0b4f40,0 3px 0 #efe7d3,0 5px 8px rgba(0,0,0,.25)}
+.tile.back{background:url(tiles/back.webp) center/100% 100% no-repeat,#0f6b57;box-shadow:inset 0 0 0 2px rgba(255,255,255,.12),0 1px 0 #0b4f40,0 3px 0 #efe7d3,0 5px 8px rgba(0,0,0,.25)}
 .tile.xs{width:24px} .tile.s2{width:32px}
 .tile.hot{box-shadow:0 1px 0 var(--tile-edge),0 3px 0 var(--gold),0 0 0 3px var(--gold)}
 .tile.fresh{animation:drop .42s cubic-bezier(.2,1.4,.4,1)}
@@ -280,6 +280,10 @@ dialog.modal::backdrop{background:rgba(5,20,16,.55)}
 .pondwrap{grid-area:pond;width:480px;height:480px;position:relative}
 .pond{position:absolute;left:0;top:0;width:480px;height:480px;transform-origin:0 0;border-radius:20px;background:radial-gradient(closest-side,rgba(255,255,255,.07),rgba(0,0,0,.12));box-shadow:inset 0 0 0 1px rgba(255,255,255,.07)}
 .mine{grid-area:mine}
+/* seat view: you sit at the bottom edge, the table leans away from you */
+body.seatview .pondwrap{transform-origin:50% 100%;will-change:transform}
+body.seatview .pond{box-shadow:inset 0 0 0 1px rgba(255,255,255,.07),inset 0 -40px 60px rgba(0,0,0,.12)}
+body.seatview .s-top{opacity:.92}
 .seat{display:grid;gap:8px;align-content:start;padding:10px 12px;border-radius:14px;background:rgba(0,0,0,.18);transition:box-shadow .2s}
 .seat.turn,.mine.turn{box-shadow:0 0 0 2px var(--gold),0 0 26px color-mix(in srgb,var(--gold) 40%,transparent)}
 .plate{display:flex;align-items:center;gap:9px;min-width:0}
@@ -297,7 +301,7 @@ dialog.modal::backdrop{background:rgba(5,20,16,.55)}
 .s-left .standing,.s-right .standing{max-width:200px}
 /* walls of stacked tiles: a square ring that shrinks from one point as tiles are drawn */
 .wall{position:absolute;display:flex;gap:1px}
-.wall i{display:block;flex:none;width:20px;height:26px;border-radius:3px;background:linear-gradient(180deg,#22977a,#0f6b57);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12),0 2px 0 #efe7d3,0 4px 0 #1a8268,0 5px 0 #efe7d3,0 7px 5px rgba(0,0,0,.35)}
+.wall i{display:block;flex:none;width:20px;height:26px;border-radius:3px;background:url(tiles/back.webp) center/100% 100% no-repeat,#0f6b57;box-shadow:inset 0 0 0 1px rgba(255,255,255,.12),0 2px 0 #efe7d3,0 4px 0 #1a8268,0 5px 0 #efe7d3,0 7px 5px rgba(0,0,0,.35)}
 .wall i.gone{background:none;box-shadow:inset 0 0 0 1px rgba(255,255,255,.07)}
 .w-me{left:62px;bottom:16px;width:378px;flex-direction:row-reverse}
 .w-top{left:62px;top:12px;width:378px;flex-direction:row}
@@ -671,6 +675,7 @@ body.ingame main.wrap .view{padding-top:18px;padding-bottom:24px}
     <div class="setrow"><div><h3 data-t="set_theme"></h3><p data-t="set_theme_p"></p></div><div class="seg" id="segTheme"></div></div>
     <div class="setrow"><div><h3 data-t="set_lang"></h3><p data-t="set_lang_p"></p></div><div class="seg" id="segLang"></div></div>
     <div class="setrow"><div><h3 data-t="set_variant"></h3><p data-t="set_variant_p"></p></div><div class="seg" id="variantChipsSet"></div></div>
+    <div class="setrow"><div><h3 data-t="set_view"></h3><p data-t="set_view_p"></p></div><div class="seg" id="segView"></div></div>
     <div class="setrow"><div><h3 data-t="bot_speed"></h3><p data-t="bot_speed_p"></p></div><div class="seg" id="segSpeed"></div></div>
     <div class="setrow"><div><h3 data-t="set_autodraw"></h3><p data-t="set_autodraw_p"></p></div><button class="switch" role="switch" id="swAutoDraw" aria-label="auto draw"></button></div>
     <div class="setrow"><div><h3 data-t="set_onetap"></h3><p data-t="set_onetap_p"></p></div><button class="switch" role="switch" id="swOneTap" aria-label="one tap"></button></div>

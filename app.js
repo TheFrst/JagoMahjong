@@ -1062,6 +1062,7 @@ try { Object.assign(ST, JSON.parse(localStorage.getItem("jm_state") || "{}")); }
   ST.variant = pick(ST.variant, ["hk", "mcr", "riichi", "american"], "hk");
   ST.lang = pick(ST.lang, ["id", "en", "zh"], null); ST.theme = pick(ST.theme, ["auto", "light", "dark"], "auto");
   ST.botSpeed = pick(ST.botSpeed, ["slow", "normal", "fast"], "normal");
+  ST.tableView = pick(ST.tableView, ["seat", "top"], "seat");
   ST.autoDraw = ST.autoDraw === true; ST.oneTap = ST.oneTap === true;
   ST.gameRating = int(ST.gameRating, 100, 100000, 100); ST.games = int(ST.games, 0, 1e6, 0); ST.gameWins = int(ST.gameWins, 0, ST.games, 0);
   ST.guestName = typeof ST.guestName === "string" ? ST.guestName.slice(0, 24) : "";
@@ -1660,6 +1661,7 @@ let resetArmed = false;
 function renderSettings(){
   seg("segTheme", [["auto", t("th_auto")], ["light", t("th_light")], ["dark", t("th_dark")]], ST.theme || "auto", k => { ST.theme = k; save(); applyTheme(); renderSettings(); });
   seg("segLang", [["id", "Bahasa Indonesia"], ["en", "English"], ["zh", "中文"]], LANG, k => { LANG = k; ST.lang = k; save(); applyLang(); ["variantChipsHome","variantChipsDaily","variantChipsSet"].forEach(renderVariantChips); renderSettings(); });
+  seg("segView", [["seat", t("view_seat")], ["top", t("view_top")]], ST.tableView || "seat", k => { ST.tableView = k; save(); renderSettings(); });
   seg("segSpeed", [["slow", t("sp_slow")], ["normal", t("sp_normal")], ["fast", t("sp_fast")]], ST.botSpeed || "normal", k => { ST.botSpeed = k; save(); renderSettings(); });
   const sa = document.getElementById("swAutoDraw"); sa.setAttribute("aria-checked", ST.autoDraw ? "true" : "false"); sa.onclick = () => { ST.autoDraw = !ST.autoDraw; save(); renderSettings(); };
   const sw = document.getElementById("swOneTap"); sw.setAttribute("aria-checked", ST.oneTap ? "true" : "false");
@@ -1681,7 +1683,7 @@ Object.assign(STR.id, {
   need_login:"Masuk akun dulu untuk main online. Lawan bot tetap bisa tanpa akun.",
   shape_std:"14 ubin = 4 set + 1 pasang", shape_7:"14 ubin = 7 pasang", shape_13:"14 ubin = 13 yatim + 1 pasang", win_tile:"ubin kemenangan", kong_note:"Kong dihitung 1 set (ubin ke-4 bonus). Bunga tidak dihitung.",
   act_draw:"Ambil ubin", act_draw_back:"Ambil ubin pengganti", your_draw:"Giliranmu: ambil 1 ubin dari tembok yang menyala.", your_draw_back:"Kong! Ambil ubin pengganti dari ujung tembok.", drawing_of:"{name} mengambil ubin", set_autodraw:"Ambil ubin otomatis", set_autodraw_p:"Ubin langsung masuk ke tanganmu tanpa mengetuk tembok.",
-  tiles_left_short:"ubin", bot_speed:"Kecepatan bot", bot_speed_p:"Seberapa cepat bot bermain di meja.", sp_slow:"Santai", sp_normal:"Normal", sp_fast:"Cepat",
+  tiles_left_short:"ubin", set_view:"Tampilan meja", set_view_p:"Duduk di kursimu dan lihat meja dari depan, atau lihat dari atas.", view_seat:"Dari kursi", view_top:"Dari atas", bot_speed:"Kecepatan bot", bot_speed_p:"Seberapa cepat bot bermain di meja.", sp_slow:"Santai", sp_normal:"Normal", sp_fast:"Cepat",
   preset_indo:"Preset Indonesia (joker + 包)",
   opt_joker:"Joker (pao)", opt_joker_p:"Dadu dilempar, 1 ubin dibuka dari tembok; ubin SETELAHNYA jadi joker (contoh: buka 6 Bambu → joker 7 Bambu).", opt_resp:"Bayar tanggung jawab (包)", on:"Pakai", off:"Tidak",
   joker_chip:"Joker: {t}", dice_chip:"Dadu {d}", pao_paid:"包 Pao: {name} menyuapi kombinasi besar, jadi dia yang bayar semua.",
@@ -1717,7 +1719,7 @@ Object.assign(STR.en, {
   need_login:"Log in first to play online. You can still play bots without an account.",
   shape_std:"14 tiles = 4 sets + 1 pair", shape_7:"14 tiles = 7 pairs", shape_13:"14 tiles = 13 orphans + 1 pair", win_tile:"winning tile", kong_note:"A kong counts as 1 set (the 4th tile is a bonus). Flowers don't count.",
   act_draw:"Draw tile", act_draw_back:"Draw replacement", your_draw:"Your turn: take a tile from the glowing spot on the wall.", your_draw_back:"Kong! Take a replacement tile from the end of the wall.", drawing_of:"{name} is drawing", set_autodraw:"Auto-draw tiles", set_autodraw_p:"Tiles come straight to your hand without tapping the wall.",
-  tiles_left_short:"tiles", bot_speed:"Bot speed", bot_speed_p:"How fast bots play at the table.", sp_slow:"Relaxed", sp_normal:"Normal", sp_fast:"Fast",
+  tiles_left_short:"tiles", set_view:"Table view", set_view_p:"Sit in your seat and look across the table, or see it from above.", view_seat:"From your seat", view_top:"From above", bot_speed:"Bot speed", bot_speed_p:"How fast bots play at the table.", sp_slow:"Relaxed", sp_normal:"Normal", sp_fast:"Fast",
   preset_indo:"Indonesia preset (joker + 包)",
   opt_joker:"Joker (pao)", opt_joker_p:"Dice are rolled and a tile is flipped from the wall; the NEXT tile becomes the joker (e.g. flip 6 Bamboo → joker 7 Bamboo).", opt_resp:"Responsibility payment (包)", on:"On", off:"Off",
   joker_chip:"Joker: {t}", dice_chip:"Dice {d}", pao_paid:"包 Pao: {name} fed the big hand, so they pay everything.",
@@ -1753,7 +1755,7 @@ Object.assign(STR.zh, {
   need_login:"在线对局需要先登录。对战机器人不需要账号。",
   shape_std:"14 张 = 4 组面子 + 1 对将", shape_7:"14 张 = 7 个对子", shape_13:"14 张 = 十三幺 + 1 对", win_tile:"和牌张", kong_note:"杠算 1 组面子（第 4 张是额外的）。花牌不计。",
   act_draw:"摸牌", act_draw_back:"补牌", your_draw:"轮到你：从牌墙发光的位置摸一张牌。", your_draw_back:"杠！从牌墙尾端补一张牌。", drawing_of:"{name} 正在摸牌", set_autodraw:"自动摸牌", set_autodraw_p:"不用点牌墙，牌会直接进到手里。",
-  tiles_left_short:"张", bot_speed:"机器人速度", bot_speed_p:"机器人在牌桌上的出牌速度。", sp_slow:"悠闲", sp_normal:"正常", sp_fast:"快速",
+  tiles_left_short:"张", set_view:"牌桌视角", set_view_p:"坐在你的位置上看整张牌桌，或者从上方俯视。", view_seat:"座位视角", view_top:"俯视", bot_speed:"机器人速度", bot_speed_p:"机器人在牌桌上的出牌速度。", sp_slow:"悠闲", sp_normal:"正常", sp_fast:"快速",
   preset_indo:"印尼预设（百搭 + 包）",
   opt_joker:"百搭（宝牌 / pao）", opt_joker_p:"掷骰后从牌墙翻开一张牌，它的<b>下一张</b>就是百搭（例：翻到六条 → 七条是百搭）。", opt_resp:"包牌（包）", on:"开", off:"关",
   joker_chip:"百搭：{t}", dice_chip:"骰子 {d}", pao_paid:"包牌：{name} 喂了大牌，全部由他支付。",
@@ -2027,10 +2029,20 @@ function fitPond(){
   const header = document.querySelector("header.top").offsetHeight, gtop = document.querySelector(".gtop").offsetHeight + 14;
   const others = table.offsetHeight - wrap.offsetHeight;
   const availH = window.innerHeight - header - gtop - others - 24;
-  let s = Math.min(1, maxW / 480, Math.max(0, availH) / 480);
+  /* Seat view: the table leans away from you, so it takes less height on screen and can be drawn a bit bigger.
+     Only the view changes: the same tiles and buttons sit on it and react to taps as before. */
+  const seat = ST.tableView !== "top", ANGLE = mobile ? 40 : 36, SQUASH = seat ? .62 : 1;
+  document.body.classList.toggle("seatview", seat);
+  let s = Math.min(1, maxW / 480, Math.max(0, availH) / (480 * SQUASH));
   s = Math.max(s, mobile ? .5 : .6);
   wrap.style.width = 480 * s + "px"; wrap.style.height = 480 * s + "px";
   pond.style.transform = s < 1 ? `scale(${s})` : "";
+  wrap.style.transform = ""; wrap.style.marginTop = "";
+  if (seat) {
+    wrap.style.transform = `perspective(${Math.round(1000 * s)}px) rotateX(${ANGLE}deg)`;
+    const shown = wrap.getBoundingClientRect().height;   // what is left on screen after the lean
+    wrap.style.marginTop = -Math.max(0, wrap.offsetHeight - shown) + "px";
+  }
 }
 window.addEventListener("resize", () => { if (location.hash === "#meja") fitPond(); });
 function seatLabel(v, i){ return v.seats[i].name + (i === v.me ? " (" + t("you_tag") + ")" : ""); }
